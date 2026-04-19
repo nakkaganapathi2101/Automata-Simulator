@@ -1,0 +1,1368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Automata Simulator — DFA / NFA / DPDA / NPDA</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+:root {
+  --bg:#0b0d14; --bg2:#12151f; --bg3:#1a1e2e; --bg4:#222740;
+  --border:#252a40; --border2:#333a58; --border3:#404868;
+  --text:#dde3f0; --text2:#8892b0; --text3:#4a5370;
+  --accent:#6c63ff; --accent2:#9d97ff; --accent-bg:rgba(108,99,255,0.13);
+  --green:#00d68f; --green-bg:rgba(0,214,143,0.1); --green-border:rgba(0,214,143,0.3);
+  --red:#ff4d6d; --red-bg:rgba(255,77,109,0.1); --red-border:rgba(255,77,109,0.3);
+  --amber:#ffb703; --amber-bg:rgba(255,183,3,0.1); --amber-border:rgba(255,183,3,0.3);
+  --cyan:#00cfcf; --cyan-bg:rgba(0,207,207,0.1);
+  --pink:#e040fb; --pink-bg:rgba(224,64,251,0.1);
+  --teal:#26d0b2; --teal-bg:rgba(38,208,178,0.1);
+  --radius:10px; --r6:6px; --r8:8px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;font-size:14px;line-height:1.5}
+
+/* ── HEADER ── */
+.hdr{height:52px;background:var(--bg2);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 20px;gap:14px;flex-shrink:0}
+.hdr-logo{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,#6c63ff22,#6c63ff44);border:1px solid rgba(108,99,255,0.4);display:flex;align-items:center;justify-content:center}
+.hdr h1{font-size:16px;font-weight:600;letter-spacing:-0.2px;color:var(--text)}
+.hdr-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+
+/* MODE SELECTOR */
+.mode-bar{display:flex;gap:3px;background:var(--bg3);border:1px solid var(--border);border-radius:9px;padding:3px}
+.mode-btn{padding:5px 13px;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer;border:none;background:transparent;color:var(--text3);transition:all 0.18s;letter-spacing:0.3px}
+.mode-btn:hover{color:var(--text2)}
+.mode-btn.active{color:var(--text) !important}
+.mode-dfa.active{background:linear-gradient(135deg,rgba(0,207,207,0.25),rgba(0,207,207,0.15));color:var(--cyan) !important}
+.mode-nfa.active{background:linear-gradient(135deg,rgba(108,99,255,0.3),rgba(108,99,255,0.15));color:var(--accent2) !important}
+.mode-dpda.active{background:linear-gradient(135deg,rgba(255,183,3,0.25),rgba(255,183,3,0.12));color:var(--amber) !important}
+.mode-npda.active{background:linear-gradient(135deg,rgba(224,64,251,0.25),rgba(224,64,251,0.12));color:var(--pink) !important}
+
+/* ── LAYOUT ── */
+.layout{display:grid;grid-template-columns:360px 1fr;height:calc(100vh - 52px);overflow:hidden}
+.sidebar{background:var(--bg2);border-right:1px solid var(--border);overflow-y:auto;display:flex;flex-direction:column;gap:0}
+.sidebar::-webkit-scrollbar{width:3px}
+.sidebar::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+.main{display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+
+/* ── SIDEBAR SECTIONS ── */
+.sb-section{padding:14px 16px;border-bottom:1px solid var(--border)}
+.sb-section:last-child{border-bottom:none}
+.sb-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--text3);margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.sb-label::before{content:'';width:3px;height:10px;border-radius:2px;background:var(--accent);flex-shrink:0}
+
+/* FIELDS */
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.field:last-child{margin-bottom:0}
+.field label{font-size:11px;font-weight:500;color:var(--text3);letter-spacing:0.3px}
+input[type=text],textarea,select{
+  width:100%;background:var(--bg);border:1px solid var(--border2);border-radius:var(--r6);
+  color:var(--text);font-size:12.5px;padding:7px 9px;font-family:inherit;transition:border-color 0.15s;line-height:1.4
+}
+input[type=text]:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px rgba(108,99,255,0.18)}
+textarea{resize:vertical;min-height:80px;font-family:'Cascadia Code','Consolas',monospace;font-size:12px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.row2.row3{grid-template-columns:1fr 1fr 1fr}
+
+/* PDA-only fields */
+.pda-field{display:none}
+.mode-dpda .pda-field,.mode-npda .pda-field{display:block}
+
+/* ── BUTTONS ── */
+.btn{display:inline-flex;align-items:center;gap:5px;padding:7px 13px;border-radius:var(--r6);font-size:12.5px;font-weight:500;cursor:pointer;border:1px solid var(--border2);background:var(--bg3);color:var(--text2);transition:all 0.15s;white-space:nowrap}
+.btn:hover{background:var(--bg4);color:var(--text);border-color:var(--border3)}
+.btn:disabled{opacity:0.35;cursor:not-allowed}
+.btn-primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn-primary:hover{background:#5a51e8;border-color:#5a51e8;color:#fff}
+.btn-green{background:var(--green-bg);color:var(--green);border-color:var(--green-border)}
+.btn-green:hover{background:rgba(0,214,143,0.18)}
+.btn-red{background:var(--red-bg);color:var(--red);border-color:var(--red-border)}
+.btn-red:hover{background:rgba(255,77,109,0.18)}
+.btn-amber{background:var(--amber-bg);color:var(--amber);border-color:var(--amber-border)}
+.btn-amber:hover{background:rgba(255,183,3,0.18)}
+.btn-pink{background:var(--pink-bg);color:var(--pink);border-color:rgba(224,64,251,0.3)}
+.btn-pink:hover{background:rgba(224,64,251,0.18)}
+.btn-sm{padding:5px 9px;font-size:11.5px}
+.btn-group{display:flex;gap:6px;flex-wrap:wrap}
+.btn-full{width:100%;justify-content:center}
+
+/* ── TABS (main area) ── */
+.tabs{display:flex;border-bottom:1px solid var(--border);background:var(--bg2);flex-shrink:0}
+.tab{padding:10px 18px;font-size:12.5px;font-weight:500;color:var(--text3);cursor:pointer;border-bottom:2px solid transparent;transition:all 0.15s;white-space:nowrap}
+.tab.active{color:var(--accent2);border-bottom-color:var(--accent)}
+.tab:hover:not(.active){color:var(--text2)}
+.tab-content{display:none;flex:1;overflow:hidden}
+.tab-content.active{display:flex;flex-direction:column}
+
+/* ── SIMULATION PANEL ── */
+.sim-panels{display:flex;height:100%;overflow:hidden}
+.sim-center{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.sim-right{width:154px;background:var(--bg2);border-left:1px solid var(--border);display:flex;flex-direction:column;align-items:center;padding:14px 8px;gap:2px;flex-shrink:0}
+
+/* TAPE */
+.tape-bar{padding:9px 14px;border-bottom:1px solid var(--border);display:flex;gap:3px;align-items:center;flex-wrap:wrap;min-height:50px;background:var(--bg2)}
+.tape-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:var(--text3);margin-right:4px}
+.tape-cell{width:28px;height:28px;border:1px solid var(--border2);border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;background:var(--bg3);color:var(--text2);font-family:monospace;transition:all 0.2s}
+.tape-cell.read{border-color:var(--amber);color:var(--amber);background:var(--amber-bg)}
+.tape-cell.done{opacity:0.28}
+.tape-cell.end-marker{border-color:var(--border3);color:var(--text3)}
+
+/* INFO CARDS */
+.info-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px 14px;border-bottom:1px solid var(--border);background:var(--bg2)}
+.info-card{background:var(--bg);border:1px solid var(--border);border-radius:var(--r8);padding:8px 10px}
+.info-card-lbl{font-size:10px;color:var(--text3);font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:3px}
+.info-card-val{font-size:14px;font-weight:700;color:var(--text);font-family:monospace;word-break:break-all;min-height:20px}
+
+/* NPDA configs row */
+.configs-row{display:none;padding:8px 14px;border-bottom:1px solid var(--border);background:var(--bg2)}
+.configs-row.visible{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.cfg-chip{background:var(--bg3);border:1px solid var(--border2);border-radius:5px;padding:2px 7px;font-size:11px;font-family:monospace;color:var(--text2)}
+.cfg-chip.cfg-accept{border-color:var(--green-border);color:var(--green);background:var(--green-bg)}
+.cfg-chip.cfg-reject{opacity:0.4}
+.cfg-chip-lbl{font-size:10px;color:var(--text3);font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-right:4px;align-self:center}
+
+/* STEPS */
+.steps-list{flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:6px}
+.steps-list::-webkit-scrollbar{width:3px}
+.steps-list::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+.step-item{background:var(--bg3);border:1px solid var(--border);border-radius:var(--r8);padding:8px 11px;transition:border-color 0.15s}
+.step-item.current{border-color:var(--accent);background:var(--accent-bg)}
+.step-item.step-accept{border-color:var(--green-border);background:var(--green-bg)}
+.step-item.step-reject{border-color:var(--red-border)}
+.step-hdr{display:flex;align-items:center;gap:7px;margin-bottom:3px}
+.step-num{font-size:10px;font-weight:700;color:var(--text3);background:var(--bg4);padding:1px 6px;border-radius:3px;font-family:monospace}
+.step-act{font-size:11.5px;font-weight:600;color:var(--accent2)}
+.step-body{font-size:11.5px;color:var(--text2);font-family:monospace;line-height:1.6}
+.step-body b{color:var(--text);font-weight:600}
+.step-configs{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+
+/* RESULT BANNER */
+.result-banner{margin:10px 14px;padding:12px 16px;border-radius:var(--r8);font-size:15px;font-weight:700;text-align:center;display:none}
+.result-banner.accepted{background:var(--green-bg);color:var(--green);border:1.5px solid var(--green-border);display:block}
+.result-banner.rejected{background:var(--red-bg);color:var(--red);border:1.5px solid var(--red-border);display:block}
+
+/* ── STACK VIZ ── */
+.stack-title{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:var(--text3);padding:2px 0 8px}
+#stack-container{display:flex;flex-direction:column;align-items:center;flex:1;justify-content:flex-end;width:100%;padding-bottom:8px;gap:0;overflow:hidden}
+.stack-cell{width:72px;height:33px;border:1.5px solid var(--border2);border-radius:var(--r6);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:var(--text);background:var(--bg3);margin-top:2px;transition:all 0.25s;position:relative}
+.stack-cell.top{border-color:var(--accent);background:var(--accent-bg);color:var(--accent2)}
+.stack-cell.push-anim{animation:pushIn 0.3s ease-out}
+.stack-cell.pop-anim{animation:popOut 0.25s ease-in forwards}
+@keyframes pushIn{from{transform:translateY(-18px);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes popOut{from{transform:translateY(0);opacity:1}to{transform:translateY(-18px);opacity:0}}
+.stack-top-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:var(--accent2);margin-bottom:4px;opacity:0.7}
+.stack-empty{font-size:11px;color:var(--text3);text-align:center}
+
+/* ── DIAGRAM ── */
+.diagram-wrap{flex:1;position:relative;overflow:hidden}
+#diagram-svg{width:100%;height:100%}
+.diag-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--text3);pointer-events:none}
+.state-circle{fill:var(--bg3);stroke:var(--border2);stroke-width:1.8;cursor:pointer;transition:all 0.2s}
+.state-circle:hover{fill:var(--bg4)}
+.state-circle.active{fill:rgba(108,99,255,0.22);stroke:var(--accent);stroke-width:2.5}
+.state-circle.accept-state{stroke:var(--green)}
+.state-circle.start-st{stroke:var(--cyan)}
+.state-circle.multi-active{fill:rgba(255,183,3,0.15);stroke:var(--amber)}
+.inner-circle{fill:none;stroke:var(--green);stroke-width:1.5;pointer-events:none}
+.state-lbl{fill:var(--text);font-size:12.5px;font-weight:600;text-anchor:middle;dominant-baseline:central;pointer-events:none;font-family:'Segoe UI',system-ui,sans-serif}
+.edge-path{fill:none;stroke:var(--border2);stroke-width:1.5}
+.edge-path.active-edge{stroke:var(--accent);stroke-width:2.5}
+.edge-lbl{font-size:10.5px;fill:var(--text2);text-anchor:middle;font-family:'Segoe UI',system-ui,sans-serif}
+.edge-lbl.active-edge-lbl{fill:var(--accent2)}
+.start-arrow{stroke:var(--cyan);stroke-width:1.8;fill:none}
+.edge-lbl-bg{fill:var(--bg);opacity:0.85}
+
+/* ERROR */
+.err-msg{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border);border-radius:var(--r6);padding:7px 10px;font-size:11.5px;display:none;margin-top:6px}
+
+/* Accept mode row */
+.accept-mode-row{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.accept-mode-row label{margin:0;display:flex;align-items:center;gap:4px;cursor:pointer;font-size:11.5px;color:var(--text2);white-space:nowrap}
+.accept-mode-row input[type=radio]{accent-color:var(--accent);width:13px;height:13px}
+
+/* Speed row */
+.speed-row{display:flex;align-items:center;gap:8px}
+input[type=range]{accent-color:var(--accent)}
+
+/* hint text */
+.hint{font-size:10.5px;color:var(--text3);line-height:1.4}
+
+/* DFA/NFA trans format hint */
+.format-hint{font-size:10.5px;color:var(--text3);background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:5px 8px;font-family:monospace;line-height:1.6}
+
+/* transitions textarea placeholder differs by mode */
+.trans-hint-pda,.trans-hint-fa{font-size:10.5px;color:var(--text3)}
+.trans-hint-fa{display:block}
+.trans-hint-pda{display:none}
+.mode-dpda .trans-hint-fa,.mode-npda .trans-hint-fa{display:none}
+.mode-dpda .trans-hint-pda,.mode-npda .trans-hint-pda{display:block}
+
+/* NFA configs panel (right col) hidden for DFA/DPDA */
+.npda-mode .sim-right,.nfa-mode .sim-right{/* visible */}
+
+/* NPDA step configs */
+.step-branch{background:var(--bg4);border-radius:4px;padding:2px 6px;font-size:10.5px;color:var(--text2);font-family:monospace;border:1px solid var(--border)}
+.step-branch.br-live{border-color:var(--green-border);color:var(--green)}
+.step-branch.br-dead{opacity:0.35}
+
+.pda-stack-panel{display:none}
+.mode-dpda .pda-stack-panel,.mode-npda .pda-stack-panel{display:flex;flex-direction:column;align-items:center;width:100%}
+.fa-no-stack{display:flex;align-items:center;justify-content:center;flex:1;font-size:11px;color:var(--text3);text-align:center;padding:8px}
+.mode-dpda .fa-no-stack,.mode-npda .fa-no-stack{display:none}
+
+/* NFA multi-state highlight */
+.state-circle.nfa-active{fill:rgba(108,99,255,0.15);stroke:var(--accent2)}
+
+/* Scrollbar for steps */
+.steps-list{scrollbar-width:thin;scrollbar-color:var(--border2) transparent}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="hdr">
+  <div class="hdr-logo">
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+      <circle cx="9" cy="9" r="7" stroke="#9d97ff" stroke-width="1.4"/>
+      <circle cx="9" cy="9" r="3.5" stroke="#6c63ff" stroke-width="1.2"/>
+      <circle cx="9" cy="9" r="1.2" fill="#9d97ff"/>
+    </svg>
+  </div>
+  <h1>Automata Simulator</h1>
+  <div class="hdr-right">
+    <div class="mode-bar" id="modeBar">
+      <button class="mode-btn mode-dfa active" onclick="setMode('dfa')">DFA</button>
+      <button class="mode-btn mode-nfa" onclick="setMode('nfa')">NFA</button>
+      <button class="mode-btn mode-dpda" onclick="setMode('dpda')">DPDA</button>
+      <button class="mode-btn mode-npda" onclick="setMode('npda')">NPDA</button>
+    </div>
+  </div>
+</div>
+
+<div class="layout" id="appLayout">
+  <!-- SIDEBAR -->
+  <div class="sidebar" id="sidebar">
+
+    <!-- EXAMPLES -->
+    <div class="sb-section">
+      <div class="sb-label">Quick Examples</div>
+      <div style="display:flex;flex-direction:column;gap:5px" id="exampleBtns">
+        <!-- populated by JS -->
+      </div>
+    </div>
+
+    <!-- AUTOMATON DEFINITION -->
+    <div class="sb-section">
+      <div class="sb-label" id="defLabel">Automaton Definition</div>
+      <div class="row2">
+        <div class="field"><label>States</label><input type="text" id="states" placeholder="q0, q1, q2" value="q0,q1,q2"></div>
+        <div class="field"><label>Start State</label><input type="text" id="startState" placeholder="q0" value="q0"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Input Alphabet</label><input type="text" id="inputAlphabet" placeholder="a, b" value="a,b"></div>
+        <div class="field"><label>Accept States</label><input type="text" id="acceptStates" placeholder="q2" value="q2"></div>
+      </div>
+      <!-- PDA-only fields -->
+      <div class="row2 pda-field">
+        <div class="field"><label>Stack Alphabet</label><input type="text" id="stackAlphabet" placeholder="Z, A" value="Z,A"></div>
+        <div class="field"><label>Initial Stack Symbol</label><input type="text" id="stackStart" placeholder="Z" value="Z"></div>
+      </div>
+    </div>
+
+    <!-- TRANSITIONS -->
+    <div class="sb-section">
+      <div class="sb-label">Transition Function</div>
+      <div class="trans-hint-fa hint" id="faHint">Format: <code>state,symbol → state</code> &nbsp;(one per line)<br>NFA: <code>q0,a → q1,q2</code> &nbsp;&nbsp;Epsilon: use <code>e</code> or <code>eps</code></div>
+      <div class="trans-hint-pda hint" id="pdaHint">Format: <code>(state, in, top) → (next, push)</code><br>Epsilon: <code>e</code> or <code>eps</code>&nbsp; Pop: push = <code>e</code>&nbsp; e.g. <code>(q0,a,Z)→(q1,AZ)</code></div>
+      <textarea id="transitions" style="margin-top:7px" rows="7"></textarea>
+      <div class="err-msg" id="transError"></div>
+    </div>
+
+    <!-- INPUT STRING + CONTROLS -->
+    <div class="sb-section">
+      <div class="sb-label">Simulation</div>
+      <div class="field">
+        <label>Input String (leave empty for ε)</label>
+        <input type="text" id="inputString" placeholder="e.g. aabb">
+      </div>
+      <!-- Acceptance mode (PDA only) -->
+      <div class="field pda-field" id="acceptModeRow">
+        <label>Acceptance Mode</label>
+        <div class="accept-mode-row">
+          <label><input type="radio" name="acceptMode" value="state" checked> Final State</label>
+          <label><input type="radio" name="acceptMode" value="empty"> Empty Stack</label>
+          <label><input type="radio" name="acceptMode" value="both"> Both</label>
+        </div>
+      </div>
+      <div class="btn-group" style="margin-bottom:8px">
+        <button class="btn btn-primary" onclick="simulate()">▶ Simulate</button>
+        <button class="btn btn-green" onclick="doStep()" id="btnStep">⏭ Step</button>
+        <button class="btn btn-red" onclick="resetSim()">↺ Reset</button>
+      </div>
+      <div class="speed-row">
+        <label style="margin:0;font-size:11px;color:var(--text3);white-space:nowrap">Speed</label>
+        <input type="range" id="speed" min="80" max="1600" value="600" step="80" style="flex:1">
+        <span id="speedLabel" style="font-size:11px;color:var(--text3);min-width:36px;text-align:right">600ms</span>
+      </div>
+    </div>
+
+  </div><!-- /sidebar -->
+
+  <!-- MAIN AREA -->
+  <div class="main">
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('sim')">Simulation</div>
+      <div class="tab" onclick="switchTab('diagram')">State Diagram</div>
+      <div class="tab" onclick="switchTab('table')">Transition Table</div>
+    </div>
+
+    <!-- SIM TAB -->
+    <div class="tab-content active" id="tab-sim">
+      <div class="sim-panels">
+        <div class="sim-center">
+          <div class="tape-bar" id="tapeBar">
+            <span class="tape-lbl">Tape</span>
+            <span style="font-size:11.5px;color:var(--text3)">Enter input string and click Simulate</span>
+          </div>
+          <div class="info-row">
+            <div class="info-card">
+              <div class="info-card-lbl" id="stateLabel">Current State</div>
+              <div class="info-card-val" id="infoState">—</div>
+            </div>
+            <div class="info-card">
+              <div class="info-card-lbl">Remaining Input</div>
+              <div class="info-card-val" id="infoInput">—</div>
+            </div>
+            <div class="info-card">
+              <div class="info-card-lbl" id="stackTopLabel">Stack Top</div>
+              <div class="info-card-val" id="infoStackTop">—</div>
+            </div>
+          </div>
+          <!-- NPDA configs row -->
+          <div class="configs-row" id="configsRow"></div>
+          <div class="result-banner" id="resultBanner"></div>
+          <div class="steps-list" id="stepsList"></div>
+        </div>
+        <div class="sim-right">
+          <!-- PDA Stack -->
+          <div class="pda-stack-panel" id="stackPanel">
+            <div class="stack-title">Stack</div>
+            <div id="stack-container">
+              <span class="stack-empty">Stack will<br>appear here</span>
+            </div>
+          </div>
+          <!-- FA: no stack panel -->
+          <div class="fa-no-stack" id="faNoStack">
+            <span>No stack<br>in FA mode</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DIAGRAM TAB -->
+    <div class="tab-content" id="tab-diagram" style="flex:1;overflow:hidden">
+      <div class="diagram-wrap" id="diagramWrap">
+        <div class="diag-empty" id="diagEmpty">
+          <svg width="44" height="44" viewBox="0 0 44 44" fill="none"><circle cx="22" cy="22" r="18" stroke="currentColor" stroke-width="1.5"/><circle cx="22" cy="22" r="9" stroke="currentColor" stroke-width="1.5"/><circle cx="22" cy="22" r="2.5" fill="currentColor"/></svg>
+          <div style="font-size:13px;font-weight:500">State Diagram</div>
+          <div style="font-size:11.5px">Fill in the definition and switch to this tab</div>
+        </div>
+        <svg id="diagram-svg"></svg>
+      </div>
+    </div>
+
+    <!-- TRANSITION TABLE TAB -->
+    <div class="tab-content" id="tab-table">
+      <div id="transitionTableContent">
+        <div class="tt-empty-msg">Click <b>Simulate</b> or fill in the definition, then switch to this tab to view the transition table.</div>
+      </div>
+    </div>
+
+  </div><!-- /main -->
+</div><!-- /layout -->
+
+<!-- ── TRANSITION TABLE TAB STYLES ── -->
+<style>
+#tab-table { overflow-y:auto; padding:18px 20px; background:var(--bg); }
+.tt-title { font-size:13px; font-weight:700; color:var(--text); margin-bottom:12px; display:flex; align-items:center; gap:8px; }
+.tt-title span { font-size:11px; font-weight:500; color:var(--text3); }
+.tt-wrap { overflow-x:auto; border-radius:var(--radius); border:1px solid var(--border); }
+.tt-table { width:100%; border-collapse:collapse; font-size:12px; }
+.tt-table th { background:var(--bg3); color:var(--text2); font-weight:700; font-size:11px; text-transform:uppercase; letter-spacing:0.5px; padding:9px 13px; border-bottom:1px solid var(--border2); border-right:1px solid var(--border); white-space:nowrap; text-align:center; }
+.tt-table th:first-child { text-align:left; background:var(--bg4); color:var(--accent2); }
+.tt-table td { padding:8px 13px; border-bottom:1px solid var(--border); border-right:1px solid var(--border); text-align:center; font-family:monospace; color:var(--text2); background:var(--bg2); vertical-align:middle; }
+.tt-table td:first-child { text-align:left; font-weight:700; color:var(--text); background:var(--bg3); white-space:nowrap; }
+.tt-table tr:last-child td { border-bottom:none; }
+.tt-table td:last-child, .tt-table th:last-child { border-right:none; }
+.tt-table tr:hover td { background:var(--bg3); }
+.tt-table tr:hover td:first-child { background:var(--bg4); }
+.tt-state-badge { display:inline-flex; align-items:center; gap:3px; }
+.tt-state-start::before { content:'→'; color:var(--cyan); margin-right:2px; }
+.tt-state-accept::after { content:' ✓'; color:var(--green); font-size:10px; }
+.tt-cell-empty { color:var(--text3); opacity:0.4; }
+.tt-cell-multi { display:flex; flex-direction:column; gap:2px; align-items:center; }
+.tt-chip { background:var(--bg4); border:1px solid var(--border2); border-radius:4px; padding:1px 6px; font-size:11px; font-family:monospace; color:var(--text); white-space:nowrap; }
+.tt-chip-pda { background:var(--accent-bg); border-color:rgba(108,99,255,0.3); color:var(--accent2); }
+.tt-empty-msg { padding:32px; text-align:center; color:var(--text3); font-size:12.5px; }
+.tt-legend { display:flex; gap:14px; flex-wrap:wrap; margin-top:12px; }
+.tt-legend-item { display:flex; align-items:center; gap:5px; font-size:11px; color:var(--text3); }
+</style>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════
+let currentMode = 'dfa';
+let simSteps = [];
+let simCurrent = -1;
+let simAnim = null;
+let diagramBuilt = false;
+let lastPDA = null; // cache for diagram highlighting
+
+// ═══════════════════════════════════════════════════════════════════
+// MODE SWITCHING
+// ═══════════════════════════════════════════════════════════════════
+const EXAMPLES = {
+  dfa: [
+    { label: 'DFA: strings ending in ab', mode:'dfa', id:'dfa_ab' },
+    { label: 'DFA: even number of a\'s',  mode:'dfa', id:'dfa_even' }
+  ],
+  nfa: [
+    { label: 'NFA: contains "ab"',  mode:'nfa', id:'nfa_ab' },
+    { label: 'NFA: ends with "aa"', mode:'nfa', id:'nfa_aa' }
+  ],
+  dpda: [
+    { label: 'DPDA: aⁿbⁿ',         mode:'dpda', id:'dpda_anbn' },
+    { label: 'DPDA: balanced ( )',  mode:'dpda', id:'dpda_paren' }
+  ],
+  npda: [
+    { label: 'NPDA: aⁿbⁿ',         mode:'npda', id:'npda_anbn' },
+    { label: 'NPDA: palindrome',    mode:'npda', id:'npda_pal' }
+  ]
+};
+
+function setMode(m) {
+  currentMode = m;
+  resetSim();
+  diagramBuilt = false;
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+  document.querySelector(`.mode-${m}`).classList.add('active');
+  const layout = document.getElementById('appLayout');
+  layout.className = 'layout mode-' + m;
+  // update label
+  const labels = {dfa:'DFA Definition',nfa:'NFA Definition',dpda:'DPDA Definition',npda:'NPDA Definition'};
+  document.getElementById('defLabel').textContent = labels[m];
+  // update info card labels
+  document.getElementById('stateLabel').textContent = (m==='nfa'||m==='npda') ? 'Active States' : 'Current State';
+  document.getElementById('stackTopLabel').textContent = (m==='dpda'||m==='npda') ? 'Stack Top' : 'Transitions';
+  // show/hide configs row
+  document.getElementById('configsRow').className = 'configs-row' + ((m==='npda'||m==='nfa') ? ' visible' : '');
+  buildExampleButtons();
+  loadDefaultTransitions(m);
+  // diagram tab text
+  document.getElementById('diagEmpty').querySelector('div:last-child').textContent =
+    'Fill in the '+m.toUpperCase()+' definition and switch to this tab';
+}
+
+function buildExampleButtons() {
+  const container = document.getElementById('exampleBtns');
+  container.innerHTML = '';
+  const list = EXAMPLES[currentMode] || [];
+  list.forEach(ex => {
+    const b = document.createElement('button');
+    const colors = {dfa:'btn-green',nfa:'btn-green',dpda:'btn-amber',npda:'btn-pink'};
+    b.className = 'btn ' + (colors[ex.mode]||'btn-amber') + ' btn-full';
+    b.style.justifyContent='flex-start';
+    b.textContent = ex.label;
+    b.onclick = () => loadExample(ex.id);
+    container.appendChild(b);
+  });
+}
+
+function loadDefaultTransitions(m) {
+  const def = {
+    dfa:'q0,a → q0\nq0,b → q1\nq1,a → q0\nq1,b → q2\nq2,a → q0\nq2,b → q2',
+    nfa:'q0,a → q0,q1\nq0,b → q0\nq1,b → q2',
+    dpda:'(q0,a,Z) → (q0,AZ)\n(q0,a,A) → (q0,AA)\n(q0,b,A) → (q1,e)\n(q1,b,A) → (q1,e)\n(q1,e,Z) → (q2,Z)',
+    npda:'(q0,a,Z) → (q0,AZ)\n(q0,a,A) → (q0,AA)\n(q0,b,A) → (q1,e)\n(q1,b,A) → (q1,e)\n(q1,e,Z) → (q2,Z)'
+  };
+  const states = {dfa:'q0,q1,q2',nfa:'q0,q1,q2',dpda:'q0,q1,q2',npda:'q0,q1,q2'};
+  const starts = {dfa:'q0',nfa:'q0',dpda:'q0',npda:'q0'};
+  const accepts = {dfa:'q2',nfa:'q2',dpda:'q2',npda:'q2'};
+  const inputs = {dfa:'a,b',nfa:'a,b',dpda:'a,b',npda:'a,b'};
+  const strings = {dfa:'aab',nfa:'ab',dpda:'aabb',npda:'aabb'};
+  document.getElementById('states').value = states[m];
+  document.getElementById('startState').value = starts[m];
+  document.getElementById('acceptStates').value = accepts[m];
+  document.getElementById('inputAlphabet').value = inputs[m];
+  document.getElementById('inputString').value = strings[m];
+  document.getElementById('transitions').value = def[m];
+  if (m==='dpda'||m==='npda') {
+    document.getElementById('stackAlphabet').value='Z,A';
+    document.getElementById('stackStart').value='Z';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// PARSING
+// ═══════════════════════════════════════════════════════════════════
+// FIX: guard against being called with an already-parsed array (causes "s.split is not a function")
+function parseList(s) {
+  if (Array.isArray(s)) return s;
+  if (s === null || s === undefined) return [];
+  return String(s).split(',').map(x=>x.trim()).filter(Boolean);
+}
+
+function normalizeEps(s) {
+  // FIX: guard against non-string values (null/undefined) before calling .trim()
+  if (s === null || s === undefined) return 'ε';
+  s = String(s).trim();
+  if (s==='e'||s==='eps'||s==='epsilon'||s===''||s==='ε') return 'ε';
+  return s;
+}
+
+// FA transitions: "state,sym → state1,state2,..."
+function parseFATransitions(raw, isNFA) {
+  const rules = [];
+  const lines = raw.split('\n').map(l=>l.trim()).filter(Boolean);
+  for (const line of lines) {
+    const arrow = line.includes('→') ? '→' : '->';
+    const parts = line.split(arrow);
+    if (parts.length < 2) throw new Error('Invalid transition: ' + line);
+    const lhs = parts[0].trim().split(',').map(x=>x.trim());
+    if (lhs.length < 2) throw new Error('LHS must be: state,symbol — got: ' + parts[0]);
+    const state = lhs[0];
+    const sym = normalizeEps(lhs[1]);
+    const rhs = parts[1].trim().split(',').map(x=>x.trim());
+    if (!isNFA && rhs.length > 1) throw new Error('DFA cannot have multiple destinations: ' + line);
+    rules.push({ state, sym, targets: rhs });
+  }
+  return rules;
+}
+
+// PDA transitions: (state,in,top) → (next,push)
+function parsePDATransitions(raw) {
+  const rules = [];
+  // FIX: Ensure raw is a string before calling .split()
+  if (typeof raw !== 'string') throw new Error('Transition input must be a string');
+  const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
+  // FIX: Robust regex — handles →, ->, -->, and mixed whitespace around the arrow
+  // Old regex [→\->]+ was ambiguous; \- inside [] made a range \->, matching unexpected chars
+  const re = /\(\s*(\w+)\s*,\s*([^,)]+?)\s*,\s*([^,)]+?)\s*\)\s*(?:→+|-->|->)\s*\(\s*(\w+)\s*,\s*([^)]*?)\s*\)/;
+  for (const line of lines) {
+    // FIX: Normalize any Unicode arrow variants (e.g. ⟶ ⇒) to plain →
+    const normalizedLine = line
+      .replace(/\u2192|\u27F6|\u21D2/g, '→')  // →, ⟶, ⇒  all → →
+      .trim();
+    const m = normalizedLine.match(re);
+    if (!m) throw new Error('Invalid PDA transition: ' + line);
+    rules.push({
+      state:     m[1].trim(),
+      input:     normalizeEps(m[2]),
+      stackTop:  m[3].trim(),
+      nextState: m[4].trim(),
+      push:      normalizeEps(m[5])
+    });
+  }
+  return rules;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// DFA ENGINE
+// ═══════════════════════════════════════════════════════════════════
+function runDFA(states, start, accepts, transitions, input) {
+  let state = start;
+  const steps = [{ stepNum:0, state, remaining:input, action:'Initial', type:'init' }];
+  for (let i = 0; i < input.length; i++) {
+    const sym = input[i];
+    const rule = transitions.find(r => r.state===state && r.sym===sym);
+    if (!rule) {
+      steps.push({ stepNum:steps.length, state:'∅', remaining:input.slice(i+1), action:`No transition on '${sym}'`, type:'dead' });
+      return { accepted:false, steps };
+    }
+    state = rule.targets[0];
+    steps.push({ stepNum:steps.length, state, remaining:input.slice(i+1), action:`Read '${sym}'`, type:'step', sym });
+  }
+  const accepted = accepts.includes(state);
+  steps.push({ stepNum:steps.length, state, remaining:'', action:'End of input', type: accepted?'accept':'reject', final:true, accepted });
+  return { accepted, steps };
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// NFA ENGINE (subset/configuration tracking)
+// ═══════════════════════════════════════════════════════════════════
+function epsClosure(states, transitions) {
+  const closure = new Set(states);
+  const stack = [...states];
+  while (stack.length > 0) {
+    const s = stack.pop();
+    transitions.filter(r=>r.state===s && r.sym==='ε').forEach(r=>{
+      r.targets.forEach(t=>{ if(!closure.has(t)){closure.add(t);stack.push(t);} });
+    });
+  }
+  return [...closure];
+}
+
+function nfaStep(curStates, sym, transitions) {
+  const next = [];
+  curStates.forEach(s=>{
+    transitions.filter(r=>r.state===s && r.sym===sym).forEach(r=>next.push(...r.targets));
+  });
+  return epsClosure(next, transitions);
+}
+
+function runNFA(states, start, accepts, transitions, input) {
+  let curStates = epsClosure([start], transitions);
+  const steps = [{ stepNum:0, states:[...curStates], remaining:input, action:'Initial (ε-closure)', type:'init' }];
+  for (let i = 0; i < input.length; i++) {
+    const sym = input[i];
+    curStates = nfaStep(curStates, sym, transitions);
+    const dead = curStates.length === 0;
+    steps.push({ stepNum:steps.length, states:dead?['∅']:[...curStates], remaining:input.slice(i+1), action:dead?`Dead (no transition on '${sym}')`:`Read '${sym}'`, type:dead?'dead':'step', sym });
+    if (dead) return { accepted:false, steps };
+  }
+  const accepted = curStates.some(s=>accepts.includes(s));
+  steps.push({ stepNum:steps.length, states:[...curStates], remaining:'', action:'End of input', type:accepted?'accept':'reject', final:true, accepted });
+  return { accepted, steps };
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// PDA ENGINE (shared DPDA/NPDA)
+// ═══════════════════════════════════════════════════════════════════
+function applyPDARule(rule, stack) {
+  if (!stack.length || stack[0] !== rule.stackTop) return null;
+  const ns = [...stack.slice(1)];
+  // FIX: ensure rule.push is a string before calling .split()
+  const pushVal = (rule.push !== null && rule.push !== undefined) ? String(rule.push) : 'ε';
+  if (pushVal !== 'ε') {
+    const syms = pushVal.split('').reverse();
+    ns.unshift(...syms.reverse());
+  }
+  return ns;
+}
+
+function pdaAccepted(cfg, accepts, mode) {
+  if (cfg.remaining.length > 0) return false;
+  if (mode==='state') return accepts.includes(cfg.state);
+  if (mode==='empty') return cfg.stack.length===0;
+  if (mode==='both') return accepts.includes(cfg.state) || cfg.stack.length===0;
+  return false;
+}
+
+function runPDA(startState, accepts, stackStart, transitions, input, mode, deterministic) {
+  // We always run non-deterministically (DPDA just has at most 1 applicable rule per config)
+  // Track full path for step-wise display
+  const initCfg = { state:startState, remaining:input, stack:[stackStart], history:[] };
+  const queue = [initCfg];
+  const visited = new Set();
+  const MAX = 60000;
+  let iters = 0;
+
+  while (queue.length > 0 && iters++ < MAX) {
+    const cfg = queue.pop();
+    const key = `${cfg.state}|${cfg.remaining}|${cfg.stack.join('')}`;
+    if (visited.has(key)) continue;
+    visited.add(key);
+    if (pdaAccepted(cfg, accepts, mode)) {
+      return { accepted:true, path:cfg.history, finalState:cfg.state, finalStack:cfg.stack };
+    }
+    const applicable = transitions.filter(r => {
+      if (r.state !== cfg.state) return false;
+      if (!cfg.stack.length || r.stackTop !== cfg.stack[0]) return false;
+      if (r.input==='ε') return true;
+      return cfg.remaining.length>0 && cfg.remaining[0]===r.input;
+    });
+    for (const rule of applicable) {
+      const ns = applyPDARule(rule, cfg.stack);
+      if (!ns) continue;
+      const nr = rule.input==='ε' ? cfg.remaining : cfg.remaining.slice(1);
+      const stepDesc = { from:cfg.state, to:rule.nextState, readSym:rule.input, stackTop:rule.stackTop, push:rule.push, remaining:nr, stack:[...ns] };
+      queue.push({ state:rule.nextState, remaining:nr, stack:ns, history:[...cfg.history, stepDesc] });
+    }
+  }
+  return { accepted:false, path:[], finalState:startState, finalStack:[stackStart] };
+}
+
+// NPDA level-by-level exploration (for showing multiple configs per step)
+function runNPDA_levels(startState, accepts, stackStart, transitions, input, mode) {
+  // Returns array of levels, each level is array of {state, remaining, stack}
+  let level = [{ state:startState, remaining:input, stack:[stackStart] }];
+  const levels = [[...level.map(c=>({...c,stack:[...c.stack]}))]]
+  const MAX_LEVELS = input.length + 10;
+  for (let li = 0; li <= MAX_LEVELS; li++) {
+    const nextLevel = [];
+    const seen = new Set();
+    for (const cfg of level) {
+      const applicable = transitions.filter(r => {
+        if (r.state!==cfg.state) return false;
+        if (!cfg.stack.length||r.stackTop!==cfg.stack[0]) return false;
+        if (r.input==='ε') return true;
+        return cfg.remaining.length>0 && cfg.remaining[0]===r.input;
+      });
+      for (const rule of applicable) {
+        const ns = applyPDARule(rule, cfg.stack);
+        if (!ns) continue;
+        const nr = rule.input==='ε' ? cfg.remaining : cfg.remaining.slice(1);
+        const key = `${rule.nextState}|${nr}|${ns.join('')}`;
+        if (!seen.has(key)) { seen.add(key); nextLevel.push({ state:rule.nextState, remaining:nr, stack:[...ns], rule }); }
+      }
+    }
+    if (!nextLevel.length) break;
+    level = nextLevel;
+    levels.push([...level.map(c=>({...c,stack:[...c.stack]}))]);
+    if (level.every(c=>c.remaining.length===0)) break;
+  }
+  return levels;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// BUILD DISPLAY STEPS
+// ═══════════════════════════════════════════════════════════════════
+function buildStepsDFA(res, inputStr) {
+  return res.steps;
+}
+
+function buildStepsNFA(res, inputStr) {
+  return res.steps;
+}
+
+function buildStepsDPDA(pda, res) {
+  const steps = [];
+  steps.push({ stepNum:0, state:pda.startState, remaining:pda.inputStr, stack:[pda.stackStart], action:'Initial configuration', type:'init' });
+  for (const h of res.path) {
+    steps.push({ stepNum:steps.length, state:h.to, remaining:h.remaining, stack:h.stack, action: h.readSym==='ε'?'ε-transition':`Read '${h.readSym}'`, type:'step', push:h.push, stackTop:h.stackTop, prevState:h.from });
+  }
+  const last = steps[steps.length-1];
+  steps.push({ ...last, stepNum:steps.length, action:'End of input', type:res.accepted?'accept':'reject', final:true, accepted:res.accepted });
+  return steps;
+}
+
+function buildStepsNPDA(pda, levels) {
+  const steps = [];
+  for (let i = 0; i < levels.length; i++) {
+    const cfgs = levels[i];
+    steps.push({ stepNum:i, configs:[...cfgs], action: i===0?'Initial configurations':`After step ${i}`, type:'npda' });
+  }
+  return steps;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// MAIN SIMULATE
+// ═══════════════════════════════════════════════════════════════════
+function getInputs() {
+  return {
+    states: parseList(document.getElementById('states').value),
+    startState: document.getElementById('startState').value.trim(),
+    acceptStates: parseList(document.getElementById('acceptStates').value),
+    inputAlphabet: parseList(document.getElementById('inputAlphabet').value),
+    stackAlphabet: parseList(document.getElementById('stackAlphabet').value||''),
+    stackStart: document.getElementById('stackStart').value.trim()||'Z',
+    inputStr: document.getElementById('inputString').value,
+    acceptMode: document.querySelector('input[name=acceptMode]:checked')?.value||'state',
+    rawTrans: document.getElementById('transitions').value
+  };
+}
+
+function simulate() {
+  resetSim();
+  const err = document.getElementById('transError');
+  err.style.display = 'none';
+  try {
+    const inp = getInputs();
+    if (currentMode==='dfa') {
+      const trans = parseFATransitions(inp.rawTrans, false);
+      const res = runDFA(inp.states, inp.startState, inp.acceptStates, trans, inp.inputStr);
+      simSteps = buildStepsDFA(res, inp.inputStr);
+      lastPDA = { transitions: trans.map(r=>({...r,state:r.state,nextState:r.targets[0]})), states:inp.states, startState:inp.startState, acceptStates:inp.acceptStates, mode:'fa' };
+    } else if (currentMode==='nfa') {
+      const trans = parseFATransitions(inp.rawTrans, true);
+      const res = runNFA(inp.states, inp.startState, inp.acceptStates, trans, inp.inputStr);
+      simSteps = buildStepsNFA(res, inp.inputStr);
+      lastPDA = { transitions: trans, states:inp.states, startState:inp.startState, acceptStates:inp.acceptStates, mode:'nfa' };
+    } else if (currentMode==='dpda') {
+      const trans = parsePDATransitions(inp.rawTrans);
+      const res = runPDA(inp.startState, inp.acceptStates, inp.stackStart, trans, inp.inputStr, inp.acceptMode, true);
+      simSteps = buildStepsDPDA(inp, res);
+      lastPDA = { transitions: trans, states:inp.states, startState:inp.startState, acceptStates:inp.acceptStates, mode:'pda' };
+    } else { // npda
+      const trans = parsePDATransitions(inp.rawTrans);
+      const res = runPDA(inp.startState, inp.acceptStates, inp.stackStart, trans, inp.inputStr, inp.acceptMode, false);
+      const levels = runNPDA_levels(inp.startState, inp.acceptStates, inp.stackStart, trans, inp.inputStr, inp.acceptMode);
+      simSteps = buildStepsNPDA(inp, levels);
+      simSteps._pdaResult = res; simSteps._pda = inp; simSteps._trans = trans;
+      lastPDA = { transitions: trans, states:inp.states, startState:inp.startState, acceptStates:inp.acceptStates, mode:'pda' };
+    }
+    autoPlay();
+  } catch(e) {
+    err.textContent = e.message;
+    err.style.display = 'block';
+  }
+}
+
+function autoPlay() {
+  simCurrent = 0;
+  const speed = parseInt(document.getElementById('speed').value);
+  renderStep(simCurrent);
+  simAnim = setInterval(() => {
+    simCurrent++;
+    if (simCurrent >= simSteps.length) {
+      clearInterval(simAnim);
+      showResult();
+      return;
+    }
+    renderStep(simCurrent);
+  }, speed);
+}
+
+function doStep() {
+  clearInterval(simAnim);
+  const err = document.getElementById('transError');
+  err.style.display = 'none';
+  if (simCurrent === -1) {
+    try {
+      const inp = getInputs();
+      if (currentMode==='dfa') {
+        const trans = parseFATransitions(inp.rawTrans, false);
+        const res = runDFA(inp.states, inp.startState, inp.acceptStates, trans, inp.inputStr);
+        simSteps = buildStepsDFA(res, inp.inputStr);
+        lastPDA = { transitions:trans.map(r=>({...r,nextState:r.targets[0]})), states:inp.states, startState:inp.startState, acceptStates:inp.acceptStates, mode:'fa' };
+      } else if (currentMode==='nfa') {
+        const trans = parseFATransitions(inp.rawTrans, true);
+        const res = runNFA(inp.states, inp.startState, inp.acceptStates, trans, inp.inputStr);
+        simSteps = buildStepsNFA(res, inp.inputStr);
+        lastPDA = { transitions:trans, states:inp.states, startState:inp.startState, acceptStates:inp.acceptStates, mode:'nfa' };
+      } else if (currentMode==='dpda') {
+        const trans = parsePDATransitions(inp.rawTrans);
+        const res = runPDA(inp.startState, inp.acceptStates, inp.stackStart, trans, inp.inputStr, inp.acceptMode, true);
+        simSteps = buildStepsDPDA(inp, res);
+        lastPDA = { transitions:trans, states:inp.states, startState:inp.startState, acceptStates:inp.acceptStates, mode:'pda' };
+      } else {
+        const trans = parsePDATransitions(inp.rawTrans);
+        const res = runPDA(inp.startState, inp.acceptStates, inp.stackStart, trans, inp.inputStr, inp.acceptMode, false);
+        const levels = runNPDA_levels(inp.startState, inp.acceptStates, inp.stackStart, trans, inp.inputStr, inp.acceptMode);
+        simSteps = buildStepsNPDA(inp, levels);
+        simSteps._pdaResult = res; simSteps._pda = inp; simSteps._trans = trans;
+        lastPDA = { transitions:trans, states:inp.states, startState:inp.startState, acceptStates:inp.acceptStates, mode:'pda' };
+      }
+    } catch(e) { err.textContent=e.message; err.style.display='block'; return; }
+    simCurrent = 0;
+  } else {
+    simCurrent++;
+    if (simCurrent >= simSteps.length) { showResult(); return; }
+  }
+  renderStep(simCurrent);
+}
+
+function resetSim() {
+  clearInterval(simAnim);
+  simSteps = []; simCurrent = -1;
+  document.getElementById('stepsList').innerHTML = '';
+  document.getElementById('resultBanner').className = 'result-banner';
+  document.getElementById('resultBanner').textContent = '';
+  document.getElementById('infoState').textContent = '—';
+  document.getElementById('infoInput').textContent = '—';
+  document.getElementById('infoStackTop').textContent = '—';
+  document.getElementById('configsRow').innerHTML = '';
+  renderStack([]);
+  renderTape('', -1);
+  clearDiagramHighlights();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// RENDER STEP
+// ═══════════════════════════════════════════════════════════════════
+function renderStep(idx) {
+  const step = simSteps[idx];
+  if (!step) return;
+  const inp = getInputs();
+
+  if (currentMode==='dfa') {
+    document.getElementById('infoState').textContent = step.state || '—';
+    document.getElementById('infoInput').textContent = step.remaining || 'ε';
+    document.getElementById('infoStackTop').textContent = step.type==='dead'?'—':String(step.remaining.length);
+    renderTape(inp.inputStr, inp.inputStr.length - (step.remaining||'').length);
+    highlightState(step.state);
+    addStepCard(idx, step.action||'', `State: <b>${step.state}</b>  Remaining: <b>${step.remaining||'ε'}</b>`, step.type);
+
+  } else if (currentMode==='nfa') {
+    const ss = step.states || [];
+    document.getElementById('infoState').textContent = ss.join(', ') || '—';
+    document.getElementById('infoInput').textContent = step.remaining || 'ε';
+    document.getElementById('infoStackTop').textContent = String(ss.length) + ' state(s)';
+    renderTape(inp.inputStr, inp.inputStr.length - (step.remaining||'').length);
+    highlightStates(ss);
+    const cfgRow = document.getElementById('configsRow');
+    cfgRow.innerHTML = '<span class="cfg-chip-lbl">Active:</span>' + ss.map(s=>`<span class="cfg-chip">${s}</span>`).join('');
+    addStepCard(idx, step.action||'', `States: <b>{${ss.join(',')}}</b>  Remaining: <b>${step.remaining||'ε'}</b>`, step.type);
+
+  } else if (currentMode==='dpda') {
+    document.getElementById('infoState').textContent = step.state || '—';
+    document.getElementById('infoInput').textContent = step.remaining || 'ε';
+    document.getElementById('infoStackTop').textContent = step.stack?.[0] || '(empty)';
+    renderTape(inp.inputStr, inp.inputStr.length - (step.remaining||'').length);
+    renderStack(step.stack||[], idx>0 ? stackDiff(simSteps[idx-1]?.stack, step.stack) : 'none');
+    highlightState(step.state);
+    let body = `State: <b>${step.state}</b>  Stack: <b>[${(step.stack||[]).join('')}]</b>  Remaining: <b>${step.remaining||'ε'}</b>`;
+    if (step.prevState) body = `<b>${step.prevState}</b>→<b>${step.state}</b>  Read:<b>${step.action}</b>  Push:<b>${step.push}</b>  Stack:<b>[${(step.stack||[]).join('')}]</b>`;
+    addStepCard(idx, step.action||'', body, step.type);
+
+  } else { // npda
+    const cfgs = step.configs || [];
+    const inp2 = simSteps._pda;
+    // FIX: inp2.acceptStates is already an array (parsed by getInputs via parseList).
+    // Calling parseList() on it again invokes Array.split which does not exist → "s.split is not a function"
+    const accepts = inp2
+      ? (Array.isArray(inp2.acceptStates) ? inp2.acceptStates : parseList(String(inp2.acceptStates||'')))
+      : parseList(document.getElementById('acceptStates').value);
+    const mode = inp2 ? (inp2.acceptMode||'state') : 'state';
+    const trans = simSteps._trans;
+
+    // find best stack to show (first live config)
+    const liveStack = cfgs.length > 0 ? cfgs[0].stack : [];
+    const stateStr = cfgs.length ? [...new Set(cfgs.map(c=>c.state))].join(',') : '—';
+    document.getElementById('infoState').textContent = stateStr || '—';
+    document.getElementById('infoInput').textContent = cfgs[0]?.remaining || 'ε';
+    document.getElementById('infoStackTop').textContent = liveStack[0]||'(empty)';
+    if (inp2) renderTape(inp2.inputStr, inp2.inputStr.length - (cfgs[0]?.remaining||'').length);
+    renderStack(liveStack, 'none');
+    highlightStates(cfgs.map(c=>c.state));
+
+    // configs row
+    const cfgRow = document.getElementById('configsRow');
+    cfgRow.innerHTML = '<span class="cfg-chip-lbl">Configs:</span>' +
+      cfgs.map(c=>{
+        const isAccept = pdaAccepted(c, accepts, mode);
+        return `<span class="cfg-chip${isAccept?' cfg-accept':''}" title="Stack: [${c.stack.join('')}]">(${c.state},${c.remaining||'ε'},[${c.stack.join('')}])</span>`;
+      }).join('');
+
+    // step card
+    const cfgStr = cfgs.map(c=>`<span class="step-branch${pdaAccepted(c,accepts,mode)?' br-live':''}">(${c.state},[${c.stack.join('')}])</span>`).join(' ');
+    addStepCard(idx, step.action||'', cfgStr, step.type, true);
+  }
+}
+
+function addStepCard(idx, action, body, type, isHTML=false) {
+  const list = document.getElementById('stepsList');
+  if (document.getElementById('step-'+idx)) {
+    list.querySelectorAll('.step-item').forEach(e=>e.classList.remove('current'));
+    const ex = document.getElementById('step-'+idx);
+    ex.classList.add('current');
+    ex.scrollIntoView({behavior:'smooth',block:'nearest'});
+    return;
+  }
+  list.querySelectorAll('.step-item').forEach(e=>e.classList.remove('current'));
+  const div = document.createElement('div');
+  const typeClass = type==='accept'?' step-accept':type==='reject'?' step-reject':'';
+  div.className = 'step-item current' + typeClass;
+  div.id = 'step-'+idx;
+  const icon = type==='accept'?'✓ ':type==='reject'?'✗ ':type==='dead'?'⊘ ':'';
+  div.innerHTML = `<div class="step-hdr"><span class="step-num">Step ${idx}</span><span class="step-act">${icon}${action}</span></div><div class="step-body">${isHTML?body:body}</div>`;
+  list.appendChild(div);
+  div.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+function stackDiff(prev, curr) {
+  if (!prev||!curr) return 'none';
+  if (curr.length>prev.length) return 'push';
+  if (curr.length<prev.length) return 'pop';
+  return 'replace';
+}
+
+function showResult() {
+  // For NPDA check if any accepting config exists in last step
+  let accepted = false;
+  if (currentMode==='npda' && simSteps._pdaResult) {
+    accepted = simSteps._pdaResult.accepted;
+  } else {
+    const last = simSteps[simSteps.length-1];
+    accepted = last?.accepted;
+  }
+  const banner = document.getElementById('resultBanner');
+  banner.textContent = accepted ? '✓  ACCEPTED' : '✗  REJECTED';
+  banner.className = 'result-banner ' + (accepted?'accepted':'rejected');
+  banner.scrollIntoView({behavior:'smooth'});
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// TAPE + STACK
+// ═══════════════════════════════════════════════════════════════════
+function renderTape(str, pos) {
+  const bar = document.getElementById('tapeBar');
+  if (!str && str!=='' || pos===-1 && !str) {
+    bar.innerHTML = '<span class="tape-lbl">Tape</span><span style="font-size:11.5px;color:var(--text3)">Enter input string and click Simulate</span>';
+    return;
+  }
+  let html = '<span class="tape-lbl">Tape</span>';
+  if (!str) { html+='<span class="tape-cell end-marker">ε</span>'; }
+  else {
+    for (let i=0;i<str.length;i++) {
+      const cls = i<pos?'done':i===pos?'read':'';
+      html+=`<div class="tape-cell ${cls}">${str[i]}</div>`;
+    }
+  }
+  if (str && pos>=str.length) html+=`<div class="tape-cell end-marker">⊣</div>`;
+  bar.innerHTML = html;
+}
+
+function renderStack(stack, anim) {
+  const container = document.getElementById('stack-container');
+  container.innerHTML = '';
+  if (!stack || stack.length===0) {
+    container.innerHTML = '<span class="stack-empty">Empty<br>Stack</span>';
+    return;
+  }
+  const lbl = document.createElement('div');
+  lbl.className = 'stack-top-lbl';
+  lbl.textContent = '↑ TOP';
+  container.appendChild(lbl);
+  stack.forEach((sym,i)=>{
+    const cell = document.createElement('div');
+    cell.className = 'stack-cell' + (i===0?' top':'');
+    if (anim==='push'&&i===0) cell.classList.add('push-anim');
+    cell.textContent = sym;
+    container.appendChild(cell);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// TABS
+// ═══════════════════════════════════════════════════════════════════
+function switchTab(id) {
+  // FIX: updated tab index mapping to include 'table'
+  const tabIds = ['sim','diagram','table'];
+  document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', tabIds[i]===id));
+  document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
+  document.getElementById('tab-'+id).classList.add('active');
+  if (id==='diagram') renderDiagram();
+  if (id==='table') buildTransitionTable();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// STATE TRANSITION TABLE
+// ═══════════════════════════════════════════════════════════════════
+function buildTransitionTable() {
+  const container = document.getElementById('transitionTableContent');
+  const inp = getInputs();
+  let transitions;
+  try {
+    const isPDA = currentMode==='dpda'||currentMode==='npda';
+    transitions = isPDA ? parsePDATransitions(inp.rawTrans) : parseFATransitions(inp.rawTrans, currentMode==='nfa');
+  } catch(e) {
+    container.innerHTML = `<div class="tt-empty-msg" style="color:var(--red)">⚠ ${e.message}</div>`;
+    return;
+  }
+  if (!transitions.length) {
+    container.innerHTML = '<div class="tt-empty-msg">No transitions defined yet.</div>';
+    return;
+  }
+
+  const states = inp.states.length ? inp.states : [...new Set(transitions.map(r=>r.state))];
+  const startState = inp.startState;
+  const acceptStates = inp.acceptStates;
+  const isPDA = currentMode==='dpda'||currentMode==='npda';
+  const modeLabel = currentMode.toUpperCase();
+
+  let html = `<div id="tab-table" style="overflow-y:auto;padding:18px 20px;background:var(--bg);flex:1">`;
+  html += `<div class="tt-title">${modeLabel} — State Transition Table <span>(${transitions.length} rule${transitions.length!==1?'s':''})</span></div>`;
+
+  if (!isPDA) {
+    // FA/NFA: columns = symbols
+    const symbols = [...new Set(transitions.map(r=>r.sym))].sort();
+    html += `<div class="tt-wrap"><table class="tt-table"><thead><tr><th>State \\ Input</th>`;
+    symbols.forEach(sym => { html += `<th>${sym==='ε'?'ε (eps)':sym}</th>`; });
+    html += `</tr></thead><tbody>`;
+    states.forEach(state => {
+      const isStart = state===startState;
+      const isAccept = acceptStates.includes(state);
+      let stateLabel = '';
+      if (isStart) stateLabel += '→ ';
+      stateLabel += state;
+      if (isAccept) stateLabel += ' ✓';
+      html += `<tr><td><span class="tt-state-badge">${stateLabel}</span></td>`;
+      symbols.forEach(sym => {
+        const rules = transitions.filter(r=>r.state===state && r.sym===sym);
+        if (!rules.length) {
+          html += `<td><span class="tt-cell-empty">—</span></td>`;
+        } else {
+          const targets = [...new Set(rules.flatMap(r=>r.targets||[r.nextState||'?']))];
+          if (targets.length === 1) {
+            html += `<td><span class="tt-chip">${targets[0]}</span></td>`;
+          } else {
+            html += `<td><div class="tt-cell-multi">${targets.map(t=>`<span class="tt-chip">${t}</span>`).join('')}</div></td>`;
+          }
+        }
+      });
+      html += `</tr>`;
+    });
+    html += `</tbody></table></div>`;
+    html += `<div class="tt-legend"><span class="tt-legend-item">→ = start state</span><span class="tt-legend-item">✓ = accept state</span><span class="tt-legend-item">— = no transition (dead)</span></div>`;
+
+  } else {
+    // PDA: group by (state, input, stackTop)
+    const inputSyms = [...new Set(transitions.map(r=>r.input))].sort((a,b)=>a==='ε'?-1:b==='ε'?1:a.localeCompare(b));
+    const stackSyms = [...new Set(transitions.map(r=>r.stackTop))].sort();
+    // Column headers: each (input, stackTop) pair that exists
+    const colKeys = [];
+    inputSyms.forEach(inp2 => { stackSyms.forEach(stk => {
+      if (transitions.some(r=>r.input===inp2 && r.stackTop===stk)) colKeys.push({inp:inp2,stk});
+    }); });
+    html += `<div class="tt-wrap"><table class="tt-table"><thead>`;
+    html += `<tr><th rowspan="2">State</th><th colspan="${colKeys.length}" style="text-align:center">δ(state, input, stack top)</th></tr>`;
+    html += `<tr>`;
+    colKeys.forEach(k => { html += `<th>(${k.inp==='ε'?'ε':k.inp}, ${k.stk})</th>`; });
+    html += `</tr></thead><tbody>`;
+    states.forEach(state => {
+      const isStart = state===startState;
+      const isAccept = acceptStates.includes(state);
+      let stateLabel = '';
+      if (isStart) stateLabel += '→ ';
+      stateLabel += state;
+      if (isAccept) stateLabel += ' ✓';
+      html += `<tr><td>${stateLabel}</td>`;
+      colKeys.forEach(k => {
+        const rules = transitions.filter(r=>r.state===state && r.input===k.inp && r.stackTop===k.stk);
+        if (!rules.length) {
+          html += `<td><span class="tt-cell-empty">—</span></td>`;
+        } else if (rules.length===1) {
+          const r = rules[0];
+          html += `<td><span class="tt-chip tt-chip-pda">(${r.nextState}, ${r.push==='ε'?'ε':r.push})</span></td>`;
+        } else {
+          html += `<td><div class="tt-cell-multi">${rules.map(r=>`<span class="tt-chip tt-chip-pda">(${r.nextState}, ${r.push==='ε'?'ε':r.push})</span>`).join('')}</div></td>`;
+        }
+      });
+      html += `</tr>`;
+    });
+    html += `</tbody></table></div>`;
+    html += `<div class="tt-legend"><span class="tt-legend-item">→ = start state</span><span class="tt-legend-item">✓ = accept state</span><span class="tt-legend-item">Cell format: (next state, push string)</span><span class="tt-legend-item">ε = epsilon / pop</span><span class="tt-legend-item">— = no rule</span></div>`;
+  }
+
+  html += `</div>`;
+  container.innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// DIAGRAM
+// ═══════════════════════════════════════════════════════════════════
+function renderDiagram() {
+  document.getElementById('diagEmpty').style.display='none';
+  const svgEl = document.getElementById('diagram-svg');
+  svgEl.innerHTML = '';
+  diagramBuilt = true;
+  let pda;
+  try {
+    const inp = getInputs();
+    const isPDA = currentMode==='dpda'||currentMode==='npda';
+    const isNFA = currentMode==='nfa';
+    let transitions;
+    if (isPDA) transitions = parsePDATransitions(inp.rawTrans);
+    else transitions = parseFATransitions(inp.rawTrans, isNFA);
+    pda = { states:inp.states, startState:inp.startState, acceptStates:inp.acceptStates, transitions, isPDA, isNFA };
+  } catch(e) { return; }
+
+  const wrap = document.getElementById('diagramWrap');
+  const W = wrap.clientWidth||800, H = wrap.clientHeight||500;
+  const d3svg = d3.select('#diagram-svg').attr('width',W).attr('height',H);
+  const zoomG = d3svg.append('g');
+  d3svg.call(d3.zoom().scaleExtent([0.2,4]).on('zoom',e=>zoomG.attr('transform',e.transform)));
+
+  d3svg.append('defs').html(`
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M1 1L9 5L1 9" fill="none" stroke="var(--border2)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="ah-cyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M1 1L9 5L1 9" fill="none" stroke="var(--cyan)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="ah-active" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M1 1L9 5L1 9" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  `);
+
+  const g = zoomG;
+  const R = 30;
+  const n = pda.states.length;
+  const cols = Math.min(n, 4);
+  const colW = 200, rowH = 170;
+  const nodePos = {};
+  pda.states.forEach((s,i)=>{
+    const row=Math.floor(i/cols), col=i%cols;
+    nodePos[s]={ x:(col+0.5)*colW+70, y:(row+0.5)*rowH+60 };
+  });
+
+  // Build edge map
+  const edgeMap = {};
+  if (pda.isPDA) {
+    pda.transitions.forEach(t=>{
+      const key=`${t.state}→${t.nextState}`;
+      if(!edgeMap[key]) edgeMap[key]={from:t.state,to:t.nextState,labels:[]};
+      edgeMap[key].labels.push(`${t.input},${t.stackTop}→${t.push}`);
+    });
+  } else if (pda.isNFA) {
+    pda.transitions.forEach(t=>{
+      t.targets.forEach(tgt=>{
+        const key=`${t.state}→${tgt}`;
+        if(!edgeMap[key]) edgeMap[key]={from:t.state,to:tgt,labels:[]};
+        edgeMap[key].labels.push(t.sym);
+      });
+    });
+  } else {
+    pda.transitions.forEach(t=>{
+      const key=`${t.state}→${t.targets[0]}`;
+      if(!edgeMap[key]) edgeMap[key]={from:t.state,to:t.targets[0],labels:[]};
+      edgeMap[key].labels.push(t.sym);
+    });
+  }
+
+  // Draw edges
+  Object.values(edgeMap).forEach(edge=>{
+    const s=nodePos[edge.from], e=nodePos[edge.to];
+    if(!s||!e) return;
+    const isSelf=edge.from===edge.to;
+    const hasReverse=!!edgeMap[`${edge.to}→${edge.from}`];
+    let pathD, lx, ly;
+    if(isSelf){
+      pathD=`M${s.x-10},${s.y-R} A26,20 0 1,1 ${s.x+10},${s.y-R}`;
+      lx=s.x; ly=s.y-R-34;
+    } else {
+      const dx=e.x-s.x, dy=e.y-s.y, dist=Math.sqrt(dx*dx+dy*dy);
+      const ux=dx/dist, uy=dy/dist;
+      const offset=hasReverse?28:0;
+      const mx=(s.x+e.x)/2+uy*offset, my=(s.y+e.y)/2-ux*offset;
+      const sx2=s.x+ux*R, sy2=s.y+uy*R, ex2=e.x-ux*R, ey2=e.y-uy*R;
+      pathD=`M${sx2},${sy2} Q${mx},${my} ${ex2},${ey2}`;
+      lx=mx; ly=my-5;
+    }
+    g.append('path').attr('class','edge-path').attr('id',`ep-${edge.from}-${edge.to}`).attr('d',pathD).attr('marker-end','url(#ah)');
+    const labelLines=edge.labels;
+    const textG=g.append('text').attr('class','edge-lbl').attr('id',`el-${edge.from}-${edge.to}`);
+    labelLines.forEach((lbl,li)=>{
+      textG.append('tspan').attr('x',lx).attr('dy',li===0?'0':'13').attr('text-anchor','middle').text(lbl);
+    });
+    textG.attr('transform',`translate(0,${ly})`);
+  });
+
+  // Start arrow
+  const sp=nodePos[pda.startState];
+  if(sp){
+    g.append('line').attr('class','start-arrow').attr('x1',sp.x-R-44).attr('y1',sp.y).attr('x2',sp.x-R-3).attr('y2',sp.y).attr('marker-end','url(#ah-cyan)');
+    g.append('text').attr('x',sp.x-R-48).attr('y',sp.y-7).attr('text-anchor','middle').attr('fill','var(--cyan)').attr('font-size','10').text('start');
+  }
+
+  // Draw nodes (on top of edges)
+  pda.states.forEach(state=>{
+    const pos=nodePos[state];
+    if(!pos) return;
+    const isAccept=pda.acceptStates.includes(state);
+    const isStart=state===pda.startState;
+    const grp=g.append('g').attr('id',`node-${state}`).style('cursor','pointer');
+    grp.append('circle').attr('cx',pos.x).attr('cy',pos.y).attr('r',R)
+      .attr('class',`state-circle${isAccept?' accept-state':''}${isStart?' start-st':''}`);
+    if(isAccept) grp.append('circle').attr('cx',pos.x).attr('cy',pos.y).attr('r',R-5.5).attr('class','inner-circle');
+    grp.append('text').attr('x',pos.x).attr('y',pos.y).attr('class','state-lbl').text(state);
+  });
+}
+
+function clearDiagramHighlights() {
+  if(!diagramBuilt) return;
+  document.querySelectorAll('.state-circle').forEach(c=>c.classList.remove('active','multi-active','nfa-active'));
+}
+
+function highlightState(state) {
+  if(!diagramBuilt) return;
+  clearDiagramHighlights();
+  const node=document.querySelector(`#node-${state} .state-circle`);
+  if(node) node.classList.add('active');
+}
+
+function highlightStates(states) {
+  if(!diagramBuilt) return;
+  clearDiagramHighlights();
+  states.forEach(s=>{
+    const node=document.querySelector(`#node-${s} .state-circle`);
+    if(node) node.classList.add('multi-active');
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// SPEED SLIDER
+// ═══════════════════════════════════════════════════════════════════
+document.getElementById('speed').addEventListener('input',function(){
+  document.getElementById('speedLabel').textContent=this.value+'ms';
+});
+
+// ═══════════════════════════════════════════════════════════════════
+// EXAMPLES
+// ═══════════════════════════════════════════════════════════════════
+const EXAMPLE_DATA = {
+  dfa_ab: {
+    states:'q0,q1,q2', startState:'q0', acceptStates:'q2',
+    inputAlphabet:'a,b', inputString:'aab',
+    transitions:'q0,a → q0\nq0,b → q1\nq1,a → q0\nq1,b → q2\nq2,a → q0\nq2,b → q2'
+  },
+  dfa_even: {
+    states:'q0,q1', startState:'q0', acceptStates:'q0',
+    inputAlphabet:'a,b', inputString:'aaba',
+    transitions:'q0,a → q1\nq0,b → q0\nq1,a → q0\nq1,b → q1'
+  },
+  nfa_ab: {
+    states:'q0,q1,q2', startState:'q0', acceptStates:'q2',
+    inputAlphabet:'a,b', inputString:'aab',
+    transitions:'q0,a → q0,q1\nq0,b → q0\nq1,b → q2'
+  },
+  nfa_aa: {
+    states:'q0,q1,q2', startState:'q0', acceptStates:'q2',
+    inputAlphabet:'a,b', inputString:'baa',
+    transitions:'q0,a → q0,q1\nq0,b → q0\nq1,a → q2'
+  },
+  dpda_anbn: {
+    states:'q0,q1,q2', startState:'q0', acceptStates:'q2',
+    inputAlphabet:'a,b', stackAlphabet:'Z,A', stackStart:'Z', inputString:'aabb',
+    acceptMode:'state',
+    transitions:'(q0,a,Z) → (q0,AZ)\n(q0,a,A) → (q0,AA)\n(q0,b,A) → (q1,e)\n(q1,b,A) → (q1,e)\n(q1,e,Z) → (q2,Z)'
+  },
+  dpda_paren: {
+    states:'q0,q1', startState:'q0', acceptStates:'q0',
+    inputAlphabet:'(,)', stackAlphabet:'Z,P', stackStart:'Z', inputString:'(())',
+    acceptMode:'state',
+    transitions:'(q0,(,Z) → (q0,PZ)\n(q0,(,P) → (q0,PP)\n(q0,),P) → (q0,e)\n(q0,e,Z) → (q1,Z)'
+  },
+  npda_anbn: {
+    states:'q0,q1,q2', startState:'q0', acceptStates:'q2',
+    inputAlphabet:'a,b', stackAlphabet:'Z,A', stackStart:'Z', inputString:'aaabbb',
+    acceptMode:'state',
+    transitions:'(q0,a,Z) → (q0,AZ)\n(q0,a,A) → (q0,AA)\n(q0,e,A) → (q1,A)\n(q0,e,Z) → (q1,Z)\n(q1,b,A) → (q1,e)\n(q1,e,Z) → (q2,Z)'
+  },
+  npda_pal: {
+    states:'q0,q1,q2', startState:'q0', acceptStates:'q2',
+    inputAlphabet:'a,b', stackAlphabet:'Z,A,B', stackStart:'Z', inputString:'abba',
+    acceptMode:'state',
+    transitions:'(q0,a,Z) → (q0,AZ)\n(q0,b,Z) → (q0,BZ)\n(q0,a,A) → (q0,AA)\n(q0,a,B) → (q0,AB)\n(q0,b,A) → (q0,BA)\n(q0,b,B) → (q0,BB)\n(q0,e,Z) → (q1,Z)\n(q0,e,A) → (q1,A)\n(q0,e,B) → (q1,B)\n(q1,a,A) → (q1,e)\n(q1,b,B) → (q1,e)\n(q1,e,Z) → (q2,Z)'
+  }
+};
+
+function loadExample(id) {
+  resetSim();
+  diagramBuilt = false;
+  const d = EXAMPLE_DATA[id];
+  if (!d) return;
+  document.getElementById('states').value = d.states;
+  document.getElementById('startState').value = d.startState;
+  document.getElementById('acceptStates').value = d.acceptStates;
+  document.getElementById('inputAlphabet').value = d.inputAlphabet;
+  document.getElementById('inputString').value = d.inputString;
+  document.getElementById('transitions').value = d.transitions;
+  if (d.stackAlphabet) document.getElementById('stackAlphabet').value = d.stackAlphabet;
+  if (d.stackStart) document.getElementById('stackStart').value = d.stackStart;
+  if (d.acceptMode) {
+    const radio = document.querySelector(`input[name=acceptMode][value="${d.acceptMode}"]`);
+    if (radio) radio.checked = true;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════════
+setMode('dfa');
+</script>
+</body>
+</html>
